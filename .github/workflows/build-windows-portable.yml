@@ -46,7 +46,7 @@ jobs:
           $env:DWM_ONEFILE = "1"
           $env:DWM_CONSOLE = "1"
           pyinstaller --noconfirm --clean --distpath dist-console DoubaoWatermarkRemover.spec
-          Remove-Item Env:DWM_CONSOLE -ErrorAction SilentlyContinue
+          if (-not (Test-Path dist-console\DoubaoWatermarkRemover.exe)) { Write-Host "dist-console\DoubaoWatermarkRemover.exe was not built"; exit 1 }
       - name: Headless self test (console variant - its errors show up here)
         run: |
           $p = Start-Process -FilePath "dist-console\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru -NoNewWindow -RedirectStandardOutput console-out.txt -RedirectStandardError console-err.txt
@@ -58,8 +58,11 @@ jobs:
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Build the single-file exe with PyInstaller (everything inside, no console window)
         run: |
+          # env vars do not carry over between steps, so DWM_ONEFILE must be set again here
+          $env:DWM_ONEFILE = "1"
           Remove-Item Env:DWM_CONSOLE -ErrorAction SilentlyContinue
           pyinstaller --noconfirm --clean DoubaoWatermarkRemover.spec
+          if (-not (Test-Path dist\DoubaoWatermarkRemover.exe)) { Write-Host "dist\DoubaoWatermarkRemover.exe was not built"; exit 1 }
       - name: Headless self test (single-file exe)
         run: |
           $p = Start-Process -FilePath "dist\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru
