@@ -23,9 +23,10 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    # only things torch / PySide6 never import at run time
+    # only packages outside torch's / PySide6's import chains (torch pulls in unittest, doctest, pydoc and
+    # sympy at import time - checked with `python -c "import doubao_wm.app"` + sys.modules - so they stay)
     excludes=[
-        "tkinter", "unittest", "pydoc", "doctest", "test",
+        "tkinter", "test",
         "matplotlib", "pandas", "scipy", "IPython", "jupyter", "notebook",
         "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets",
         "PySide6.Qt3DCore", "PySide6.Qt3DRender", "PySide6.QtMultimedia",
