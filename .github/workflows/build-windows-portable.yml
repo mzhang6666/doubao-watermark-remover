@@ -5,6 +5,8 @@
 #   DoubaoWatermarkRemover-windows-folder.zip the faster-starting folder version
 # The LaMa weights are too big for git, so the build downloads the original TorchScript file and converts it
 # (needs PyTorch < 2.16, hence the pin below; the app itself runs on any recent PyTorch).
+# A windowed exe cannot print, so each variant is first built WITH a console and self-tested there (errors land
+# in this log); the real windowed build is then self-tested through selftest.log / error.log.
 
 name: Build Windows portable
 
@@ -38,21 +40,37 @@ jobs:
       - name: Headless self test (source)
         run: python -m doubao_wm.app --selftest
 
-      - name: Build the single-file exe with PyInstaller (everything inside)
+      # ---- single-file exe ------------------------------------------------------------------------------
+      - name: Build a console variant of the single-file exe (diagnostics only)
         run: |
           $env:DWM_ONEFILE = "1"
+          $env:DWM_CONSOLE = "1"
+          pyinstaller --noconfirm --clean --distpath dist-console DoubaoWatermarkRemover.spec
+          Remove-Item Env:DWM_CONSOLE -ErrorAction SilentlyContinue
+      - name: Headless self test (console variant - its errors show up here)
+        run: |
+          $p = Start-Process -FilePath "dist-console\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru -NoNewWindow -RedirectStandardOutput console-out.txt -RedirectStandardError console-err.txt
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "console variant timed out after 10 min"; }
+          Write-Host "--- stdout:"; Get-Content console-out.txt -ErrorAction SilentlyContinue | Select-Object -Last 30
+          Write-Host "--- stderr:"; Get-Content console-err.txt -ErrorAction SilentlyContinue | Select-Object -Last 30
+          Write-Host "--- selftest.log:"; Get-Content dist-console\selftest.log -ErrorAction SilentlyContinue
+          Write-Host "--- error.log:"; Get-Content dist-console\error.log -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Build the single-file exe with PyInstaller (everything inside, no console window)
+        run: |
+          Remove-Item Env:DWM_CONSOLE -ErrorAction SilentlyContinue
           pyinstaller --noconfirm --clean DoubaoWatermarkRemover.spec
       - name: Headless self test (single-file exe)
         run: |
           $p = Start-Process -FilePath "dist\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru
-          if (-not $p.WaitForExit(1200000)) { $p.Kill(); Write-Host "selftest timed out after 20 min"; exit 1 }
-          Get-Content dist\selftest.log
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "single-file exe timed out after 10 min"; }
+          Write-Host "--- selftest.log:"; Get-Content dist\selftest.log -ErrorAction SilentlyContinue
+          Write-Host "--- error.log:"; Get-Content dist\error.log -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Zip the single-file exe
         run: |
           New-Item -ItemType Directory -Path single | Out-Null
           Copy-Item dist\DoubaoWatermarkRemover.exe single\
-          Remove-Item dist\selftest.log -ErrorAction SilentlyContinue
           tar -a -c -f DoubaoWatermarkRemover-windows-exe.zip -C single DoubaoWatermarkRemover.exe
           Get-Item dist\DoubaoWatermarkRemover.exe | ForEach-Object { "single-file exe: {0:N0} MB" -f ($_.Length / 1MB) }
       - uses: actions/upload-artifact@v4
@@ -65,6 +83,7 @@ jobs:
         with:
           files: DoubaoWatermarkRemover-windows-exe.zip
 
+      # ---- folder version -------------------------------------------------------------------------------
       - name: Build the folder version (starts faster)
         run: |
           Remove-Item Env:DWM_ONEFILE -ErrorAction SilentlyContinue
@@ -72,12 +91,13 @@ jobs:
       - name: Headless self test (folder version)
         run: |
           $p = Start-Process -FilePath "dist\DoubaoWatermarkRemover\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru
-          if (-not $p.WaitForExit(900000)) { $p.Kill(); Write-Host "selftest timed out after 15 min"; exit 1 }
-          Get-Content dist\DoubaoWatermarkRemover\selftest.log
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "folder version timed out after 10 min"; }
+          Write-Host "--- selftest.log:"; Get-Content dist\DoubaoWatermarkRemover\selftest.log -ErrorAction SilentlyContinue
+          Write-Host "--- error.log:"; Get-Content dist\DoubaoWatermarkRemover\error.log -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Zip the folder version
         run: |
-          Remove-Item dist\DoubaoWatermarkRemover\selftest.log -ErrorAction SilentlyContinue
+          Remove-Item dist\DoubaoWatermarkRemover\selftest.log, dist\DoubaoWatermarkRemover\error.log -ErrorAction SilentlyContinue
           tar -a -c -f DoubaoWatermarkRemover-windows-folder.zip -C dist DoubaoWatermarkRemover
           Get-Item DoubaoWatermarkRemover-windows-folder.zip | ForEach-Object { "folder zip: {0:N0} MB" -f ($_.Length / 1MB) }
       - uses: actions/upload-artifact@v4

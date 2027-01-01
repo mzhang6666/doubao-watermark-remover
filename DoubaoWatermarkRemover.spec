@@ -9,6 +9,7 @@ import os
 
 root = os.path.abspath(SPECPATH)  # noqa: F821
 ONEFILE = os.environ.get("DWM_ONEFILE") == "1"
+CONSOLE = os.environ.get("DWM_CONSOLE") == "1"      # diagnostics only: a console build prints errors instead of showing a dialog
 
 a = Analysis(
     ["gui_entry.py"],
@@ -22,10 +23,10 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    # only things torch / PySide6 never import at run time; the build is untested on Windows, so nothing risky
+    # only things torch / PySide6 never import at run time
     excludes=[
         "tkinter", "unittest", "pydoc", "doctest", "test",
-        "matplotlib", "pandas", "scipy", "IPython", "jupyter", "notebook", "sympy",
+        "matplotlib", "pandas", "scipy", "IPython", "jupyter", "notebook",
         "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets",
         "PySide6.Qt3DCore", "PySide6.Qt3DRender", "PySide6.QtMultimedia",
     ],
@@ -47,7 +48,7 @@ if ONEFILE:
         upx=False,
         upx_exclude=[],
         runtime_tmpdir=None,
-        console=False,
+        console=CONSOLE,
         disable_windowed_traceback=False,
         argv_emulation=False,
         target_arch=None,
@@ -65,7 +66,7 @@ else:
         bootloader_ignore_signals=False,
         strip=False,
         upx=False,
-        console=False,
+        console=CONSOLE,
         disable_windowed_traceback=False,
         argv_emulation=False,
         target_arch=None,

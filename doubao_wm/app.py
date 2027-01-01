@@ -1008,9 +1008,20 @@ def selftest():
     os.environ["DOUBAO_WM_SETTINGS"] = os.path.join(tempfile.gettempdir(), "doubao-wm-selftest-settings.json")
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     lines = []
+    log_path = os.path.join(user_root(), "selftest.log")
+    if not os.environ.get("DWM_ENTRY_TRACE"):      # started by python -m: gui_entry.py did not reset the file
+        try:
+            os.remove(log_path)
+        except OSError:
+            pass
 
     def say(text):
         lines.append(text)
+        try:                                        # written as we go, so a hung or killed run still shows its progress
+            with open(log_path, "a", encoding="utf-8") as f:
+                f.write(text + "\n")
+        except OSError:
+            pass
         try:
             print(text)
         except Exception:  # noqa: BLE001 - no console in a windowed build
@@ -1058,11 +1069,6 @@ def selftest():
         code = 0 if ok else 1
     except Exception:  # noqa: BLE001
         say("selftest: EXCEPTION\n" + traceback.format_exc())
-    try:
-        with open(os.path.join(user_root(), "selftest.log"), "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
-    except OSError:
-        pass
     return code
 
 
