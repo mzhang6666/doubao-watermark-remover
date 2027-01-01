@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+build/
+dist/
+*.spec.bak
+
+# runtime files written next to the app
+*.log
+settings.json
+
+# LaMa weights (103 MB - over GitHub's 100 MB per-file limit).
+# The GitHub Actions workflow downloads the original big-lama.pt and converts it during the build.
+models/*.pth
+models/*.pt
+big-lama.pt
+*.torchscript
+*.part
+
+# local tests (they reference the sample images and ComfyUI output on the developer's machine)
+tests/

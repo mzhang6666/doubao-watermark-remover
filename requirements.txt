@@ -1,0 +1,5 @@
+torch>=2.2
+numpy>=1.24
+opencv-python-headless>=4.8    # no bundled Qt - the GUI is PySide6
+Pillow>=10.0
+PySide6>=6.5

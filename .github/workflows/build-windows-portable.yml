@@ -1,0 +1,58 @@
+# Builds the Windows portable folder (DoubaoWatermarkRemover.exe + runtime) on a GitHub-hosted Windows machine,
+# so no Windows PC is needed. Runs when a tag like v2.0.0 is pushed (the zip is attached to the GitHub Release)
+# or manually (Actions -> "Build Windows portable" -> Run workflow; the zip is then in the workflow artifacts).
+# The LaMa weights are too big for git, so the build downloads the original TorchScript file and converts it
+# (needs PyTorch < 2.16, hence the pin below; the app itself runs on any recent PyTorch).
+
+name: Build Windows portable
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write          # attach the zip to the release of the pushed tag
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install PyTorch (CPU build; older than 2.16 so the TorchScript archive can still be read)
+        run: python -m pip install "torch<2.16" --index-url https://download.pytorch.org/whl/cpu
+      - name: Install the other dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Install PyInstaller
+        run: python -m pip install pyinstaller
+      - name: Download the original big-lama.pt
+        run: curl.exe -L --retry 3 --fail -o big-lama.pt https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt
+      - name: Convert it to the plain float16 weights
+        run: python -m doubao_wm.lama --convert big-lama.pt
+      - name: Headless self test (source)
+        run: python -m doubao_wm.app --selftest
+      - name: Build the portable folder with PyInstaller
+        run: pyinstaller --noconfirm --clean DoubaoWatermarkRemover.spec
+      - name: Headless self test (portable exe)
+        run: |
+          $p = Start-Process -FilePath "dist\DoubaoWatermarkRemover\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(900000)) { $p.Kill(); Write-Host "selftest timed out after 15 min"; exit 1 }
+          Get-Content dist\DoubaoWatermarkRemover\selftest.log
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Zip the portable folder
+        run: tar -a -c -f DoubaoWatermarkRemover-windows-portable.zip -C dist DoubaoWatermarkRemover
+      - name: Show the zip size
+        run: Get-Item DoubaoWatermarkRemover-windows-portable.zip | ForEach-Object { "{0}  {1:N0} MB" -f $_.Name, ($_.Length / 1MB) }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DoubaoWatermarkRemover-windows-portable
+          path: DoubaoWatermarkRemover-windows-portable.zip
+      - name: Attach the zip to the release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: DoubaoWatermarkRemover-windows-portable.zip
