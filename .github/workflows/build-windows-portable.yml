@@ -1,6 +1,8 @@
-# Builds the Windows portable folder (DoubaoWatermarkRemover.exe + runtime) on a GitHub-hosted Windows machine,
-# so no Windows PC is needed. Runs when a tag like v2.0.0 is pushed (the zip is attached to the GitHub Release)
-# or manually (Actions -> "Build Windows portable" -> Run workflow; the zip is then in the workflow artifacts).
+# Builds the Windows green versions on a GitHub-hosted Windows machine, so no Windows PC is needed.
+# Runs when a tag like v2.0.0 is pushed (the zips are attached to the GitHub Release) or manually
+# (Actions -> "Build Windows portable" -> Run workflow; the zips are then in the workflow artifacts).
+#   DoubaoWatermarkRemover-windows-exe.zip    ONE self-contained DoubaoWatermarkRemover.exe (built first)
+#   DoubaoWatermarkRemover-windows-folder.zip the faster-starting folder version
 # The LaMa weights are too big for git, so the build downloads the original TorchScript file and converts it
 # (needs PyTorch < 2.16, hence the pin below; the app itself runs on any recent PyTorch).
 
@@ -12,12 +14,12 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write          # attach the zip to the release of the pushed tag
+  contents: write          # attach the zips to the release of the pushed tag
 
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,24 +37,55 @@ jobs:
         run: python -m doubao_wm.lama --convert big-lama.pt
       - name: Headless self test (source)
         run: python -m doubao_wm.app --selftest
-      - name: Build the portable folder with PyInstaller
-        run: pyinstaller --noconfirm --clean DoubaoWatermarkRemover.spec
-      - name: Headless self test (portable exe)
+
+      - name: Build the single-file exe with PyInstaller (everything inside)
+        run: |
+          $env:DWM_ONEFILE = "1"
+          pyinstaller --noconfirm --clean DoubaoWatermarkRemover.spec
+      - name: Headless self test (single-file exe)
+        run: |
+          $p = Start-Process -FilePath "dist\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(1200000)) { $p.Kill(); Write-Host "selftest timed out after 20 min"; exit 1 }
+          Get-Content dist\selftest.log
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Zip the single-file exe
+        run: |
+          New-Item -ItemType Directory -Path single | Out-Null
+          Copy-Item dist\DoubaoWatermarkRemover.exe single\
+          Remove-Item dist\selftest.log -ErrorAction SilentlyContinue
+          tar -a -c -f DoubaoWatermarkRemover-windows-exe.zip -C single DoubaoWatermarkRemover.exe
+          Get-Item dist\DoubaoWatermarkRemover.exe | ForEach-Object { "single-file exe: {0:N0} MB" -f ($_.Length / 1MB) }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DoubaoWatermarkRemover-windows-exe
+          path: DoubaoWatermarkRemover-windows-exe.zip
+      - name: Attach the single-file exe to the release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: DoubaoWatermarkRemover-windows-exe.zip
+
+      - name: Build the folder version (starts faster)
+        run: |
+          Remove-Item Env:DWM_ONEFILE -ErrorAction SilentlyContinue
+          pyinstaller --noconfirm --clean DoubaoWatermarkRemover.spec
+      - name: Headless self test (folder version)
         run: |
           $p = Start-Process -FilePath "dist\DoubaoWatermarkRemover\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru
           if (-not $p.WaitForExit(900000)) { $p.Kill(); Write-Host "selftest timed out after 15 min"; exit 1 }
           Get-Content dist\DoubaoWatermarkRemover\selftest.log
           if ($p.ExitCode -ne 0) { exit 1 }
-      - name: Zip the portable folder
-        run: tar -a -c -f DoubaoWatermarkRemover-windows-portable.zip -C dist DoubaoWatermarkRemover
-      - name: Show the zip size
-        run: Get-Item DoubaoWatermarkRemover-windows-portable.zip | ForEach-Object { "{0}  {1:N0} MB" -f $_.Name, ($_.Length / 1MB) }
+      - name: Zip the folder version
+        run: |
+          Remove-Item dist\DoubaoWatermarkRemover\selftest.log -ErrorAction SilentlyContinue
+          tar -a -c -f DoubaoWatermarkRemover-windows-folder.zip -C dist DoubaoWatermarkRemover
+          Get-Item DoubaoWatermarkRemover-windows-folder.zip | ForEach-Object { "folder zip: {0:N0} MB" -f ($_.Length / 1MB) }
       - uses: actions/upload-artifact@v4
         with:
-          name: DoubaoWatermarkRemover-windows-portable
-          path: DoubaoWatermarkRemover-windows-portable.zip
-      - name: Attach the zip to the release (tag pushes only)
+          name: DoubaoWatermarkRemover-windows-folder
+          path: DoubaoWatermarkRemover-windows-folder.zip
+      - name: Attach the folder zip to the release (tag pushes only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: DoubaoWatermarkRemover-windows-portable.zip
+          files: DoubaoWatermarkRemover-windows-folder.zip

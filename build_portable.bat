@@ -10,11 +10,14 @@ call venv\Scripts\activate.bat
 echo Installing PyInstaller ...
 python -m pip install pyinstaller || python -m pip install pyinstaller -i https://pypi.tuna.tsinghua.edu.cn/simple || goto fail
 echo.
-echo Building the portable folder dist\DoubaoWatermarkRemover (about 1 GB; zip it to share) ...
+echo Building the single-file exe dist\DoubaoWatermarkRemover.exe (everything inside; takes a few minutes) ...
+set DWM_ONEFILE=1
 pyinstaller --noconfirm --clean DoubaoWatermarkRemover.spec || goto fail
 echo.
-echo Done: dist\DoubaoWatermarkRemover\DoubaoWatermarkRemover.exe
-echo Copy the WHOLE DoubaoWatermarkRemover folder; settings.json is created next to the exe.
+echo Done: dist\DoubaoWatermarkRemover.exe
+echo Copy that ONE file anywhere; settings.json is created next to it.
+echo It unpacks itself to the TEMP folder on every start, so the window takes 10-30 seconds to appear.
+echo build_folder.bat makes a faster-starting folder version instead.
 pause
 exit /b 0
 :fail

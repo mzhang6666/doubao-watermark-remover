@@ -1,10 +1,14 @@
-# PyInstaller spec: DoubaoWatermarkRemover.exe - a windowed, portable folder (run build_portable.bat on Windows).
-# Bundled data (the LaMa weights, the watermark template) lands in sys._MEIPASS (`_internal`), where
+# PyInstaller spec for DoubaoWatermarkRemover.
+#   set DWM_ONEFILE=1  -> ONE self-contained DoubaoWatermarkRemover.exe (PyTorch, Qt and the model inside;
+#                        unpacks ~1 GB to %TEMP% on every start, so the window takes 10-30 s to appear)
+#   otherwise          -> a folder: DoubaoWatermarkRemover.exe next to _internal\ (starts in 1-2 s)
+# Bundled data (the LaMa weights, the watermark template) lands in sys._MEIPASS, where
 # doubao_wm/paths.py:resource_root() looks for it; settings.json and error.log go next to the exe.
 
 import os
 
 root = os.path.abspath(SPECPATH)  # noqa: F821
+ONEFILE = os.environ.get("DWM_ONEFILE") == "1"
 
 a = Analysis(
     ["gui_entry.py"],
@@ -29,29 +33,51 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)  # noqa: F821
 
-exe = EXE(  # noqa: F821
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name="DoubaoWatermarkRemover",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=False,
-    console=False,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-)
-coll = COLLECT(  # noqa: F821
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    upx_exclude=[],
-    name="DoubaoWatermarkRemover",
-)
+if ONEFILE:
+    exe = EXE(  # noqa: F821
+        pyz,
+        a.scripts,
+        a.binaries,
+        a.datas,
+        [],
+        name="DoubaoWatermarkRemover",
+        debug=False,
+        bootloader_ignore_signals=False,
+        strip=False,
+        upx=False,
+        upx_exclude=[],
+        runtime_tmpdir=None,
+        console=False,
+        disable_windowed_traceback=False,
+        argv_emulation=False,
+        target_arch=None,
+        codesign_identity=None,
+        entitlements_file=None,
+    )
+else:
+    exe = EXE(  # noqa: F821
+        pyz,
+        a.scripts,
+        [],
+        exclude_binaries=True,
+        name="DoubaoWatermarkRemover",
+        debug=False,
+        bootloader_ignore_signals=False,
+        strip=False,
+        upx=False,
+        console=False,
+        disable_windowed_traceback=False,
+        argv_emulation=False,
+        target_arch=None,
+        codesign_identity=None,
+        entitlements_file=None,
+    )
+    coll = COLLECT(  # noqa: F821
+        exe,
+        a.binaries,
+        a.datas,
+        strip=False,
+        upx=False,
+        upx_exclude=[],
+        name="DoubaoWatermarkRemover",
+    )

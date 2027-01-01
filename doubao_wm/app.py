@@ -6,11 +6,12 @@ python -m doubao_wm.app [image or folder ...]"""
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 
 from PySide6 import QtCore, QtGui, QtWidgets
-from PySide6.QtCore import QObject, QRunnable, Qt, QThread, QThreadPool, Signal, Slot
+from PySide6.QtCore import QLockFile, QObject, QRunnable, Qt, QThread, QThreadPool, Signal, Slot
 
 from . import __version__, lama, pipeline
 from . import settings as S
@@ -998,8 +999,6 @@ def selftest():
     """Headless end-to-end check of the packaged app: window -> list -> processing -> output file.
     Exit code 0 on success; the transcript is written to selftest.log next to the executable
     (a windowed exe has no console). Used by build-windows-portable.yml and by `python -m doubao_wm.app --selftest`."""
-    import tempfile
-
     import numpy as np
     from PIL import Image
 
@@ -1067,6 +1066,20 @@ def selftest():
     return code
 
 
+_lock = None      # holds the process-wide lock taken by already_running()
+
+
+def already_running():
+    """True when another copy of the app is running. The single-file exe unpacks ~1 GB before its window
+    appears, so a second double-click during that time must not start a second copy."""
+    global _lock
+    lock = QLockFile(os.path.join(tempfile.gettempdir(), "doubao-wm.lock"))
+    if lock.tryLock(0):
+        _lock = lock
+        return False
+    return True
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--selftest"]:
@@ -1081,6 +1094,9 @@ def main(argv=None):
         except Exception:  # noqa: BLE001
             pass
     install_excepthook()
+    if already_running():
+        QtWidgets.QMessageBox.warning(None, "豆包图片去水印", "程序已经在运行（可能还在启动中，请稍等）。")
+        return 2
     win = MainWindow(argv)
     win.show()
     return app.exec()

@@ -21,16 +21,24 @@
 
 ## Windows 上使用
 
-### 方式一：绿色版（推荐，解压即用）
+### 方式一：绿色版（推荐，不用装 Python）
 
-把 `DoubaoWatermarkRemover` 文件夹（里面有 `DoubaoWatermarkRemover.exe`）拷到任意位置，双击 exe。
-设置保存在 exe 旁边的 `settings.json`，不写注册表，整个文件夹可以直接拷给别人。
+两种绿色版，按需要选：
 
-绿色版需要在一台 Windows 电脑上生成一次（PyInstaller 不能从 Mac 交叉打包），二选一：
+- **单文件版 `DoubaoWatermarkRemover.exe`**：所有东西都打在这一个文件里（约 400 MB），拷到哪都能用，双击运行。
+  代价是每次启动要先把自己解压到临时目录（约 1 GB），**窗口要等 10～30 秒才出现**，期间没有任何反馈——这是正常的，别重复双击
+  （第二份会提示「程序已经在运行」）。
+- **文件夹版**：`DoubaoWatermarkRemover` 文件夹（exe + `_internal`），整个文件夹一起拷，**启动只要 1～2 秒**。
 
-- **在本机生成**：先按下面「方式二」装好环境，然后双击 `build_portable.bat`，完成后 `dist\DoubaoWatermarkRemover\` 就是绿色版文件夹。
+两种的设置都保存在 exe 旁边的 `settings.json`，不写注册表。
+
+绿色版需要在一台 Windows 机器上生成一次（PyInstaller 不能从 Mac 交叉打包），二选一：
+
 - **用 GitHub Actions 生成**（不需要 Windows）：把这个目录推到一个 GitHub 仓库（权重文件不要传，工作流会自己下载转换），然后推一个 `v` 开头的 tag（如 `v2.0.0`），
-  或在 Actions 页手动运行 "Build Windows portable"。工作流会先做无界面自检（`--selftest`），通过了才把 `DoubaoWatermarkRemover-windows-portable.zip` 附到仓库的 Releases。
+  或在 Actions 页手动运行 "Build Windows portable"。工作流会先做无界面自检（`--selftest`），通过了才把 `DoubaoWatermarkRemover-windows-exe.zip`（单文件版）和
+  `DoubaoWatermarkRemover-windows-folder.zip`（文件夹版）附到仓库的 Releases。
+- **在本机生成**：先按下面「方式二」装好环境，然后双击 `build_portable.bat`（单文件版，得到 `dist\DoubaoWatermarkRemover.exe`）
+  或 `build_folder.bat`（文件夹版，得到 `dist\DoubaoWatermarkRemover\`）。
 
 ### 方式二：用 Python 运行
 
