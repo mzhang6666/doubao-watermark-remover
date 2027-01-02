@@ -90,19 +90,33 @@ jobs:
           # ONNX Runtime needs the Visual C++ 2015-2022 runtime (msvcp140.dll ...). Most PCs have it; the portable zip carries
           # the redistributable DLLs for the rest - from the build machine's Visual Studio, or its installed copy.
           $dlls = "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"
-          # candidates: the Visual Studio redistributable folders (x64) and the installed copy; take the newest msvcp140.dll
+          # candidates: the Visual Studio redistributable folders (x64); the plain desktop one with the newest msvcp140.dll wins,
+          # then the onecore/spectre variants; the installed System32 copy only when Visual Studio has none
+          $ver = { try { [version](Get-Item (Join-Path $_ "msvcp140.dll")).VersionInfo.FileVersion } catch { [version]"0.0" } }
           $dirs = @(Get-ChildItem "C:\Program Files\Microsoft Visual Studio", "C:\Program Files (x86)\Microsoft Visual Studio" -Recurse -Directory -Filter "Microsoft.VC14*.CRT" -ErrorAction SilentlyContinue |
-                     Where-Object { $_.FullName -match "\\x64\\" -and (Test-Path (Join-Path $_.FullName "msvcp140.dll")) } | ForEach-Object FullName) + "C:\Windows\System32"
-          $from = $dirs | Sort-Object { try { [version](Get-Item (Join-Path $_ "msvcp140.dll")).VersionInfo.FileVersion } catch { [version]"0.0" } } -Descending | Select-Object -First 1
+                     Where-Object { $_.FullName -match '\\x64\\' -and (Test-Path (Join-Path $_.FullName "msvcp140.dll")) } | ForEach-Object FullName)
           foreach ($d in $dirs) { Write-Host "  candidate: $d  msvcp140.dll $((Get-Item (Join-Path $d 'msvcp140.dll')).VersionInfo.FileVersion)" }
+          $desktop = @($dirs | Where-Object { $_ -notlike '*\onecore\*' -and $_ -notlike '*\spectre\*' })
+          $pool = if ($desktop.Count) { $desktop } else { $dirs }
+          $pick = $pool | Sort-Object -Property $ver -Descending | Select-Object -First 1
+          $from = if ($pick) { $pick } else { "C:\Windows\System32" }
           $copied = @()
           foreach ($d in $dlls) {
             if (Test-Path (Join-Path $from $d)) { Copy-Item (Join-Path $from $d) portable\; $copied += $d }
           }
           Write-Host "VC++ runtime DLLs from $from : $($copied -join ', ')"
-          if ($copied.Count -eq $dlls.Count) {
-            tar -a -c -f DoubaoWatermarkRemover-native-windows-portable.zip -C portable .
-          } else { Write-Host "VC++ runtime DLLs incomplete - portable zip skipped" }
+          if ($copied.Count -ne $dlls.Count) { Write-Host "VC++ runtime DLLs incomplete - no portable zip"; Remove-Item portable -Recurse }
+          Get-ChildItem DoubaoWatermarkRemover-native-windows-*.zip | ForEach-Object { "{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+      - name: Headless self test of the portable folder (the exe with the bundled VC++ runtime), then zip it
+        run: |
+          if (-not (Test-Path portable\DoubaoWatermarkRemover.exe)) { Write-Host "no portable folder - skipped"; exit 0 }
+          $p = Start-Process -FilePath "portable\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "portable self test timed out"; exit 1 }
+          Write-Host "--- selftest.log:"; Get-Content portable\selftest.log -ErrorAction SilentlyContinue
+          Write-Host "--- error.log:"; Get-Content portable\error.log -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { exit 1 }
+          Remove-Item portable\selftest.log, portable\error.log -ErrorAction SilentlyContinue
+          tar -a -c -f DoubaoWatermarkRemover-native-windows-portable.zip -C portable .
           Get-ChildItem DoubaoWatermarkRemover-native-windows-*.zip | ForEach-Object { "{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
       - uses: actions/upload-artifact@v4
         with:

@@ -11,7 +11,7 @@
 
 | | 原生版（v3，推荐） | Python 版（v2） |
 |---|---|---|
-| 单文件 exe 大小 | **约 115 MB** | 约 340 MB |
+| 单文件 exe 大小 | **约 140 MB**（下载的 zip 110 MB） | 约 340 MB（zip 355 MB） |
 | 启动 | 1 秒内出窗口 | 10～30 秒（先把自己解压到临时目录） |
 | 依赖 | Windows 10/11；一般自带 VC++ 运行库 | 无 |
 | 实现 | Rust + ONNX Runtime + egui，源码在 `rust\` | PyTorch + PySide6，源码在 `doubao_wm\` |
