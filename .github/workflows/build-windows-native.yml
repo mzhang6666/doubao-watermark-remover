@@ -22,6 +22,8 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"          # the scripts print Chinese and torch's exporter prints "✅"; the console is cp1252 otherwise
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

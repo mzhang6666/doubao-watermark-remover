@@ -196,6 +196,9 @@ def ort_inputs(rgb01, mask01):
 
 
 if __name__ == "__main__":
+    # torch's exporter prints "✅"; a Windows console with cp1252 would raise UnicodeEncodeError
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     torch.manual_seed(0)
     H, W = 328, 464
     img, msk = torch.rand(1, 3, H, W), (torch.rand(1, 1, H, W) > 0.5).float()
