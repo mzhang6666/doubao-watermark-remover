@@ -46,7 +46,8 @@ jobs:
         run: cargo build --release
         working-directory: rust
       - name: Size of the exe
-        run: Get-Item rust\target\release\DoubaoWatermarkRemover.exe | ForEach-Object { "exe: {0:N1} MB" -f ($_.Length / 1MB) }
+        run: |
+          Get-Item rust\target\release\DoubaoWatermarkRemover.exe | ForEach-Object { "exe: {0:N1} MB" -f ($_.Length / 1MB) }
 
       - name: Headless self test (the real exe; must pass)
         run: |
