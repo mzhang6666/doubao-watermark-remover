@@ -90,9 +90,11 @@ jobs:
           # ONNX Runtime needs the Visual C++ 2015-2022 runtime (msvcp140.dll ...). Most PCs have it; the portable zip carries
           # the redistributable DLLs for the rest - from the build machine's Visual Studio, or its installed copy.
           $dlls = "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"
-          $crt = Get-ChildItem "C:\Program Files\Microsoft Visual Studio", "C:\Program Files (x86)\Microsoft Visual Studio" -Recurse -Directory -Filter "Microsoft.VC14*.CRT" -ErrorAction SilentlyContinue |
-                 Where-Object { $_.FullName -match "\\x64\\" -and (Test-Path (Join-Path $_.FullName "msvcp140.dll")) } | Select-Object -First 1
-          $from = if ($crt) { $crt.FullName } else { "C:\Windows\System32" }
+          # candidates: the Visual Studio redistributable folders (x64) and the installed copy; take the newest msvcp140.dll
+          $dirs = @(Get-ChildItem "C:\Program Files\Microsoft Visual Studio", "C:\Program Files (x86)\Microsoft Visual Studio" -Recurse -Directory -Filter "Microsoft.VC14*.CRT" -ErrorAction SilentlyContinue |
+                     Where-Object { $_.FullName -match "\\x64\\" -and (Test-Path (Join-Path $_.FullName "msvcp140.dll")) } | ForEach-Object FullName) + "C:\Windows\System32"
+          $from = $dirs | Sort-Object { try { [version](Get-Item (Join-Path $_ "msvcp140.dll")).VersionInfo.FileVersion } catch { [version]"0.0" } } -Descending | Select-Object -First 1
+          foreach ($d in $dirs) { Write-Host "  candidate: $d  msvcp140.dll $((Get-Item (Join-Path $d 'msvcp140.dll')).VersionInfo.FileVersion)" }
           $copied = @()
           foreach ($d in $dlls) {
             if (Test-Path (Join-Path $from $d)) { Copy-Item (Join-Path $from $d) portable\; $copied += $d }
