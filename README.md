@@ -48,6 +48,8 @@ DoubaoWatermarkRemover.exe --selftest                        无界面自检，�
 原生版同样用 GitHub Actions 生成（见下），或者在本机编译：装好 Rust 工具链，先按「方式二」准备 Python 环境并生成
 `models\lama.onnx`（`python -m doubao_wm.lama --convert big-lama.pt` 得到权重后，`python export\export_lama.py`），
 然后在 `rust\` 里 `cargo build --release`，得到 `rust\target\release\DoubaoWatermarkRemover.exe`。
+（Mac 上预编译的 ONNX Runtime 静态库链接不过，改用 `cargo build --release --no-default-features --features dynamic-ort,gui`，
+并把 `ORT_DYLIB_PATH` 指向一个 `libonnxruntime.dylib`，例如 Python 包 onnxruntime 里的那个。）
 
 ### Python 版：方式一：绿色版（不用装 Python）
 
