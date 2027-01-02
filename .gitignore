@@ -24,3 +24,6 @@ rust/target/
 
 # local tests (they reference the sample images and ComfyUI output on the developer's machine)
 tests/
+
+# locally built Mac test bundle (binary + dylib)
+macos-native/
