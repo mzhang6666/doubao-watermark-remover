@@ -1,0 +1,100 @@
+# Builds the native (Rust) Windows single-file edition on a GitHub-hosted Windows machine, so no Windows PC is needed.
+# Runs when a tag like v3.0.0 is pushed (the zips are attached to the GitHub Release) or manually (Actions ->
+# "Build Windows native exe" -> Run workflow; the zips are then in the workflow artifacts).
+#   DoubaoWatermarkRemover-native-windows-exe.zip       ONE exe - the LaMa network (ONNX) and ONNX Runtime are inside
+#   DoubaoWatermarkRemover-native-windows-portable.zip  the same exe plus the Visual C++ runtime DLLs, for PCs that lack them
+# The LaMa weights are too big for git: the build downloads the original TorchScript file, converts it (needs
+# PyTorch < 2.16, hence the pin below), exports it to ONNX (export/export_lama.py, with a check against PyTorch)
+# and compiles the Rust program with that model embedded. The real exe is then self-tested: headless (must pass)
+# and through the GUI on the runner's software renderer (informational).
+
+name: Build Windows native exe
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v3*"]
+
+permissions:
+  contents: write          # attach the zips to the release of the pushed tag
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install PyTorch (CPU build; older than 2.16 so the TorchScript archive can still be read) and the ONNX exporter
+        run: |
+          python -m pip install "torch<2.16" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy opencv-python-headless Pillow "onnxscript>=0.7,<0.8" onnx onnxruntime
+      - name: Download the original big-lama.pt
+        run: curl.exe -L --retry 3 --fail -o big-lama.pt https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt
+      - name: Convert it to the plain float16 weights
+        run: python -m doubao_wm.lama --convert big-lama.pt
+      - name: Export LaMa to ONNX (models/lama.onnx) and verify it against PyTorch
+        run: python export/export_lama.py
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+      - name: Build the native exe (ONNX Runtime linked in, no console window)
+        run: cargo build --release
+        working-directory: rust
+      - name: Size of the exe
+        run: Get-Item rust\target\release\DoubaoWatermarkRemover.exe | ForEach-Object { "exe: {0:N1} MB" -f ($_.Length / 1MB) }
+
+      - name: Headless self test (the real exe; must pass)
+        run: |
+          $p = Start-Process -FilePath "rust\target\release\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "self test timed out after 10 min"; }
+          Write-Host "--- selftest.log:"; Get-Content rust\target\release\selftest.log -ErrorAction SilentlyContinue
+          Write-Host "--- error.log:"; Get-Content rust\target\release\error.log -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Command line check (detect-only on the self test image)
+        run: |
+          $sample = Get-ChildItem "$env:TEMP\dwm-selftest-*\selftest.png" | Select-Object -First 1
+          $p = Start-Process -FilePath "rust\target\release\DoubaoWatermarkRemover.exe" -ArgumentList "--cli", "--detect-only", "`"$($sample.FullName)`"" -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host "command line run timed out"; exit 1 }
+          Write-Host "--- error.log:"; Get-Content rust\target\release\error.log -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: GUI self test (software renderer; informational - a failure here does not fail the build)
+        continue-on-error: true
+        run: |
+          $p = Start-Process -FilePath "rust\target\release\DoubaoWatermarkRemover.exe" -ArgumentList "--selftest-gui" -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host "GUI self test timed out after 5 min"; }
+          Write-Host "--- selftest-gui.log:"; Get-Content rust\target\release\selftest-gui.log -ErrorAction SilentlyContinue
+          Write-Host "--- error.log:"; Get-Content rust\target\release\error.log -ErrorAction SilentlyContinue
+          Write-Host "exit code: $($p.ExitCode)"
+
+      - name: The DLLs the exe needs at runtime
+        run: python tools\pe_imports.py rust\target\release\DoubaoWatermarkRemover.exe
+
+      - name: Package
+        run: |
+          $exe = "rust\target\release\DoubaoWatermarkRemover.exe"
+          New-Item -ItemType Directory -Path single, portable | Out-Null
+          Copy-Item $exe single\
+          tar -a -c -f DoubaoWatermarkRemover-native-windows-exe.zip -C single DoubaoWatermarkRemover.exe
+          # ONNX Runtime needs the Visual C++ 2015-2022 runtime (msvcp140.dll ...). Most PCs have it; the portable zip carries
+          # the redistributable DLLs from the build machine's Visual Studio for the rest.
+          Copy-Item $exe portable\
+          $crt = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+          if ($crt) {
+            Copy-Item "$($crt.FullName)\msvcp140.dll", "$($crt.FullName)\msvcp140_1.dll", "$($crt.FullName)\vcruntime140.dll", "$($crt.FullName)\vcruntime140_1.dll" portable\
+            tar -a -c -f DoubaoWatermarkRemover-native-windows-portable.zip -C portable .
+          } else { Write-Host "Visual C++ redistributable DLLs not found on the runner - portable zip skipped" }
+          Get-ChildItem DoubaoWatermarkRemover-native-windows-*.zip | ForEach-Object { "{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DoubaoWatermarkRemover-native-windows
+          path: DoubaoWatermarkRemover-native-windows-*.zip
+      - name: Attach the zips to the release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: DoubaoWatermarkRemover-native-windows-*.zip

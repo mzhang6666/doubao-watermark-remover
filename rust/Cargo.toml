@@ -1,0 +1,47 @@
+[package]
+name = "doubao-wm"
+version = "3.0.0"
+edition = "2021"
+description = "Doubao watermark remover - native single-file edition (Rust + ONNX Runtime + egui)"
+license = "MIT"
+
+[[bin]]
+name = "DoubaoWatermarkRemover"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["ndarray"] }
+realfft = "3"
+rustfft = "6"
+num-complex = "0.4"
+ndarray = "0.16"
+rayon = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff"] }
+kamadak-exif = "0.6"
+jpeg-encoder = "0.7"
+png = "0.18"
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2"
+open = "5"
+directories = "6"
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wgpu", "clipboard", "wayland", "x11"], optional = true }
+rfd = { version = "0.17", optional = true }
+
+[features]
+default = ["static-ort", "gui"]
+# CI: link the prebuilt static ONNX Runtime (fetched from GitHub releases at build time)
+static-ort = ["ort/download-binaries", "ort/tls-rustls"]
+# local development on a slow network: dlopen the library of the Python onnxruntime wheel instead (ORT_DYLIB_PATH)
+dynamic-ort = ["ort/load-dynamic"]
+# the desktop interface (egui)
+gui = ["dep:eframe", "dep:rfd"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true

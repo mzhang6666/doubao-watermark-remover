@@ -10,13 +10,17 @@ dist/
 *.log
 settings.json
 
-# LaMa weights (103 MB - over GitHub's 100 MB per-file limit).
-# The GitHub Actions workflow downloads the original big-lama.pt and converts it during the build.
+# LaMa weights (103 MB - over GitHub's 100 MB per-file limit) and the ONNX export of them (107 MB).
+# The GitHub Actions workflows download the original big-lama.pt and convert / export it during the build.
 models/*.pth
 models/*.pt
+models/*.onnx
 big-lama.pt
 *.torchscript
 *.part
+
+# Rust build output
+rust/target/
 
 # local tests (they reference the sample images and ComfyUI output on the developer's machine)
 tests/

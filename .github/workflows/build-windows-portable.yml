@@ -1,5 +1,6 @@
-# Builds the Windows green versions on a GitHub-hosted Windows machine, so no Windows PC is needed.
-# Runs when a tag like v2.0.0 is pushed (the zips are attached to the GitHub Release) or manually
+# Builds the Windows green versions of the Python edition on a GitHub-hosted Windows machine, so no Windows PC is
+# needed. (The native Rust edition has its own workflow: build-windows-native.yml, tags v3*.)
+# Runs when a tag like v2.0.1 is pushed (the zips are attached to the GitHub Release) or manually
 # (Actions -> "Build Windows portable" -> Run workflow; the zips are then in the workflow artifacts).
 #   DoubaoWatermarkRemover-windows-exe.zip    ONE self-contained DoubaoWatermarkRemover.exe (built first)
 #   DoubaoWatermarkRemover-windows-folder.zip the faster-starting folder version
@@ -13,7 +14,7 @@ name: Build Windows portable
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    tags: ["v2*"]
 
 permissions:
   contents: write          # attach the zips to the release of the pushed tag
